@@ -1,4 +1,8 @@
-# 2068 PicoCart
+# Experimental PicoCart firmware
+
+This development branch contains experimental firmware, not an official
+PicoCart release. The upstream hardware project is
+[2068 PicoCart](https://github.com/timex-sinclair-projects/2068PicoCart).
 
 This fork's accelerator branch includes the latest local experimental runtime
 extensions and USB-reload fix. See [current firmware, API and build profiles](docs/accelerator-current.md)
