@@ -8,6 +8,9 @@ This fork's accelerator branch includes the latest local experimental runtime
 extensions and USB-reload fix. See [current firmware, API and build profiles](docs/accelerator-current.md)
 before using the historical v2.1 instructions below.
 
+- [Available accelerator services](docs/accelerator-service-overview.md): what each service does and which builds include it.
+- [Version history and rationale](docs/accelerator-history.md): additions, motivation and general-purpose API design.
+
 A dock cartridge for the Timex Sinclair 2068, built around a Raspberry Pi RP2354B (RP2350 with 2 MB of flash in the package). It emulates the cartridge ROM and RAM in the dock bank. To load a cart, plug the cart into your computer with USB-C and copy a `.dck` or `.bin` file onto it as if it were a thumb drive.
 
 | Top | Bottom |

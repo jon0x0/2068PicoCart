@@ -1,5 +1,9 @@
 # Current experimental accelerator integration
 
+Start with the [general service catalogue](accelerator-service-overview.md)
+for available services, or the [version history and rationale](accelerator-history.md)
+for what was added, why, and which additions are application-independent.
+
 This branch incorporates the local QL runtime extensions through the v2.10
 experiment and the C64 v2.7.1 USB-reload fix. These are development lineages,
 not a new stable upstream release. Native ABI 2 and transport ABI 1 remain;
