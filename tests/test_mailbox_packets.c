@@ -8,6 +8,7 @@
 #include "coprocessor_cart.h"
 static uint8_t image[65536],frame[12288],input[64],seq,state,cmd;
 static unsigned runs,activations,cursor,store_calls;
+void cp_memory_report(uint32_t words[8]){memset(words,0,8*sizeof(*words));}
 void cp_set_input(const uint8_t*p,unsigned n){memcpy(input,p,n);memset(input+n,0,64-n);}
 void cp_set_period(unsigned n){(void)n;}
 uint32_t cp_time_us(void){return 100000;}

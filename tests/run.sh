@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build
 python3 tests/test_module_v2.py
-flags='-std=c11 -O1 -g -no-pie -fsanitize=address,undefined -fno-omit-frame-pointer'
+flags='-std=c11 -O1 -g -no-pie -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude'
 gcc $flags -DCP_DESKTOP -DCP_DEVICE_TARGET=1 -Ifirmware firmware/coprocessor.c tests/test_module_v2.c -lm -o build/test_module_v2
 for module in terrain-v2 terrain-detail-v2 pattern-v2; do
   ASAN_OPTIONS=detect_leaks=0 build/test_module_v2 "build/$module.apc"

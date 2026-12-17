@@ -6,9 +6,9 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['firmware/**', 'installer/**', 'host/**', 'modules/**', 'tools/**', 'tests/**', '.github/workflows/firmware.yml']
+    paths: ['firmware/**', 'include/**', 'video/**', 'ql/**', 'third_party/**', 'installer/**', 'host/**', 'modules/**', 'tools/**', 'tests/**', '.github/workflows/firmware.yml']
   pull_request:
-    paths: ['firmware/**', 'installer/**', 'host/**', 'modules/**', 'tools/**', 'tests/**', '.github/workflows/firmware.yml']
+    paths: ['firmware/**', 'include/**', 'video/**', 'ql/**', 'third_party/**', 'installer/**', 'host/**', 'modules/**', 'tools/**', 'tests/**', '.github/workflows/firmware.yml']
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,10 @@ jobs:
           bash tools/build_loaders.sh
           bash tools/build_examples.sh
           bash tests/run.sh
+          bash tests/run_extended.sh
+
+      - name: Build optional experimental services
+        run: bash tools/build_extended_runtime.sh --cpu
 
       - name: Version
         run: |

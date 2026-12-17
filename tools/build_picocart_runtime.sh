@@ -10,7 +10,7 @@ mkdir -p build
 # Mainline firmware starts with no built-in cartridge, as stock releases do.
 "$CMAKE" -S firmware/romemu -B build/picocart \
   -DPICO_SDK_PATH="$PICO_SDK_PATH" -DPICO_NO_PICOTOOL=1 \
-  -DPICOCART_VERSION=accelerator-runtime-2.1 -DROM_IMAGE=
+  -DPICOCART_VERSION=accelerator-runtime-2.3-local-updates-experimental -DROM_IMAGE=
 "$CMAKE" --build build/picocart -j4
 python3 tools/uf2.py --source build/picocart/romemu.bin \
-  --output build/picocart-runtime-v2.1.uf2 --limit 0x80000
+  --output build/picocart-runtime-base-experimental.uf2 --limit 0x80000

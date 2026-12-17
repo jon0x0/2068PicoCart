@@ -2,10 +2,21 @@
 #include "coprocessor.h"
 #include "accelerator_format.h"
 #include "ff.h"
+#ifdef CP_IO_PUSH
+#include "filesystem.h"
+#endif
 #include <stdio.h>
 int pc_store_stage(const char *name,uint32_t cart_hash,uint32_t *hash,unsigned *length){
- FATFS fs;FIL file;UINT got;uint8_t block[128];int result=-1;
+
+#ifndef CP_IO_PUSH
+ FATFS fs;
+#endif
+ FIL file;UINT got;uint8_t block[128];int result=-1;
+#ifdef CP_IO_PUSH
+ if(pc_fs_mount()!=FR_OK)return -1;
+#else
  if(f_mount(&fs,"",1)!=FR_OK)return -1;
+#endif
  if(f_open(&file,name,FA_READ)!=FR_OK){f_mount(0,"",0);return 0;}
  unsigned n=(unsigned)f_size(&file);
  uint8_t header[ACC_HEADER];unsigned payload;uint32_t expected;

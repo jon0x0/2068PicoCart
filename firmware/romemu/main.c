@@ -278,12 +278,14 @@ int main(void) {
 
         // the drive: write back the cache, then rescan once the host has gone quiet
         flashdisk_poll(t);
-        if (disk_changed && (disk_ejected || t - disk_last_write_ms > RESCAN_IDLE_MS)) {
+        if (!flashdisk_storage_owned && disk_changed && (disk_ejected || t - disk_last_write_ms > RESCAN_IDLE_MS)) {
             disk_changed = false;
             flashdisk_flush();
             pc_store_request();
-            if (loader_scan(&staged, false)) {
-                staged_pending = true;
+            /* The loader may overwrite the staging workspace even on failure.
+             * Never retain a ready flag referring to an earlier staged image. */
+            staged_pending = loader_scan(&staged, false);
+            if (staged_pending) {
                 printf("new cart waiting: switch the 2068 off and on\n");
             }
         }
