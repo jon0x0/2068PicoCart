@@ -59,3 +59,6 @@ this media build does not establish new QL/C64 compatibility claims.
 
 The runtime keeps its existing license and notices; TinyH264 and the JPEG/RPC
 algorithms are separate GPL loadable modules distributed with their own source.
+
+Startup tests: `python3 tests/test_media_clock_profiles.py` (host GCC required).
+Sanitized clock/ABI evidence is in `docs/evidence/`; no device backups or serial logs are published.

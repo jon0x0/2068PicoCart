@@ -1,0 +1,9 @@
+{
+  "hardware_clock_verified_mhz": 300,
+  "hardware_core_mv": 1200,
+  "hardware_usb_file_readback": true,
+  "storage_region_preserved_bytes": 1572864,
+  "menu_held_startup_unit_tests_passed": true,
+  "shared_jpeg_h264_arm_tests_passed": true,
+  "latest_end_to_end_hardware_fps_measured": false
+}
