@@ -54,6 +54,10 @@ static void publish(uint8_t request,uint8_t error,uint8_t override){
  memory[M]=0xc7;memory[M+1]=1;
  /* 254 is a standalone discovery reply, independent of prior module errors. */
  memory[M+3]=error?error:override==254?0:cp_read(0x23);
+#ifdef CP_VIDEO_STREAM
+ memcpy((void *)(memory+M+0x2c),"VID1",4);
+ memcpy((void *)(memory+M+0x28),"YLD1",4);
+#endif
  memory[M+7]=223; /* bit 4: packets/clipping; bit 6: command 19; bit 7: memory command 20.
                   * bit 5 remains clear: ACX packet sessions are not implemented. */
  memory[M+15]=published_palette_generation;
@@ -189,6 +193,15 @@ void pc_poll(void){
    * Byte zero remains the existing key byte. Packet payload starts at 1. */
   if(!length||length>64||prepared){error=6;break;}
   cp_set_input((const uint8_t *)memory+M+0x80,length);break;
+#ifdef CP_VIDEO_STREAM
+ case 29:
+  if(host_upload||prepared||length<4||length>4096){error=6;break;}
+  if(pending){cp_write(0x22,2);cp_poll();pending=false;if(cp_read(0x22)==3)break;generation++;needs_module=false;}
+  if(needs_module){error=7;break;}
+  cp_set_video_input((const uint8_t *)memory+0x8000,length);
+  cp_write(0x22,3);cp_poll();
+  memcpy((void *)(memory+M+0x30),cp_frame_data(),16);break;
+#endif
  case 13:
   /* Compute without publishing or replacing the live display stream.
    * Useful for chunked application input. A later RUN publishes a frame. */

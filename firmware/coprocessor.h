@@ -1,5 +1,6 @@
 #ifndef COPROCESSOR_H
 #define COPROCESSOR_H
+void cp_set_video_input(const unsigned char *,unsigned);
 #include <stdint.h>
 #define CP_FRAME_BYTES 12288
 #include "runtime_limits.h"

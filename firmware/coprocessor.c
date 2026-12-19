@@ -28,9 +28,21 @@ static uint64_t micros64(void){return time_us_64();}
 /* Generic ABI-2 host. There are no resident algorithms or graphics routines. */
 enum {IDLE=0,BUSY=1,READY=2,ERROR=3};
 static uint8_t state,command,error,keys,dt=16,palette_generation;
+#ifdef CP_SHARED_UPLOAD
+extern uint8_t *pc_upload_workspace(void);
+static uint8_t *upload;
+#else
 static uint8_t upload[CP_PROGRAM_MAX];
+#endif
 static uint8_t arena[AC_RAM_MAX] __attribute__((aligned(16)));
 static uint8_t frame[CP_FRAME_BYTES],palette[64],old_palette[64],input[64];
+#ifdef CP_VIDEO_STREAM
+static uint8_t bulk_input[4096];
+static unsigned bulk_bytes;
+void cp_set_video_input(const uint8_t *p,unsigned n){
+ if(n<=sizeof bulk_input){memcpy(bulk_input,p,n);bulk_bytes=n;}
+}
+#endif
 static unsigned uploaded,cursor,entry_offset,module_memory;
 static unsigned upload_failed;
 #ifdef CP_IO_PUSH
@@ -117,7 +129,7 @@ void cp_write(uint8_t r,uint8_t v){
 static unsigned module_offset(void){return uploaded>=ACC_HEADER&&(upload[0]=='A'||upload[0]=='P')?ACC_HEADER:0;}
 uint32_t cp_staged_binding(void){return uploaded>=ACC_HEADER&&!memcmp(upload,"APC1",4)?acc_u32(upload+20):0;}
 int cp_staged_valid(void){
- if(upload_failed)return 0;
+ if(upload_failed||!uploaded)return 0;
  unsigned off=module_offset();
  if(off){unsigned n;uint32_t hash;unsigned caps=CP_DEVICE_TARGET==ACC_PICOCART?ACC_PICOCART_CAPS:ACC_MEGABANK_CAPS;
   if(!acc_header(upload,CP_DEVICE_TARGET,caps,&n,&hash)||n!=uploaded-off||acc_fnv(upload+off,n)!=hash)return 0;
@@ -130,7 +142,16 @@ static void invoke(unsigned event){
  .invocation_id=event==AC_INIT?0:sequence+1,.session_id=activation_id};
  invocation.host_now_us=micros64();invocation.deadline_us=invocation.host_now_us+AC_ADVISORY_RUN_US;
 #ifndef CP_DESKTOP
- ac_call call={AC_ABI,sizeof(ac_call),event,frame,palette,sizeof frame,sizeof palette,dt,period_ms,input,sizeof input,keys,1,0};
+ ac_call call={AC_ABI,sizeof(ac_call),event,frame,palette,sizeof frame,sizeof palette,dt,period_ms,
+#ifdef CP_VIDEO_STREAM
+ bulk_bytes?bulk_input:input,bulk_bytes?bulk_bytes:sizeof input,
+#else
+ input,sizeof input,
+#endif
+ keys,1,0};
+#ifdef CP_VIDEO_STREAM
+ bulk_bytes=0;
+#endif
  __asm volatile("dsb\n isb" ::: "memory");
 #ifdef CP_IO_PUSH
  module_invoking=event==AC_RUN;
@@ -145,7 +166,11 @@ static void invoke(unsigned event){
 }
 void cp_poll(void){
  if(status()!=BUSY)return;
- if(command==1){uploaded=0;upload_failed=0;error=0;publish(IDLE);return;}
+ if(command==1){
+#ifdef CP_SHARED_UPLOAD
+ upload=pc_upload_workspace();
+#endif
+ uploaded=0;upload_failed=0;error=0;publish(IDLE);return;}
  if(command==2){
   if(!cp_staged_valid()){error=1;publish(ERROR);return;}
   const uint8_t *p=upload+module_offset();unsigned image=acc_u32(p+8),count=acc_u32(p+20);

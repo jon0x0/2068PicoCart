@@ -25,6 +25,7 @@
 #include <string.h>
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
+#include "pico/critical_section.h"
 #include "hardware/adc.h"
 #include "hardware/clocks.h"
 #include "hardware/gpio.h"
@@ -43,6 +44,9 @@ enum {
     PIN_MD0 = 16, PIN_ROSCS = 24, PIN_MREQ = 25, PIN_RD = 26, PIN_WR = 27,
     PIN_BUS_OFF = 32, PIN_DOCK_SENSE = 40, PIN_VBUS_SENSE = 41, PIN_LED2 = 43, PIN_LED = 44, PIN_MENU = 45,
 };
+#ifdef PICOCART_OVERCLOCK_KHZ
+#include "picocart_overclock.h"
+#endif
 #define M_ROSCS (1u << PIN_ROSCS)
 #define M_MREQ (1u << PIN_MREQ)
 #define M_RD (1u << PIN_RD)
@@ -71,12 +75,19 @@ static cart_image_t cart;                             // the current cart, as lo
 /* Both are transient: staged is committed to cart before build_menu; the
  * menu is copied into image before service starts. No live bus reads use
  * this workspace, so a USB staging scan may reuse it while MENU is shown. */
-static union {cart_image_t staged_image;cart_image_t menu_image;} workspace;
+#include "runtime_limits.h"
+static union {cart_image_t staged_image;cart_image_t menu_image;uint8_t module_upload[AC_MODULE_FILE_MAX];} workspace;
 #define staged (workspace.staged_image)
 #define menu (workspace.menu_image)
 static char menu_names[MENU_MAX][64];
 static int menu_count;
 static bool staged_pending;
+/* Preserve the pending next-boot cartridge before module staging reuses the
+ * transient workspace. The live bus image is a separate immutable snapshot. */
+uint8_t *pc_upload_workspace(void){
+ if(staged_pending){memcpy(&cart,&staged,sizeof cart);staged_pending=false;}
+ return workspace.module_upload;
+}
 
 enum serving { SERVE_NONE, SERVE_CART, SERVE_MENU };
 static enum serving serving = SERVE_NONE;
@@ -84,31 +95,38 @@ static const char *const SERVING_NAME[] = {"none", "cart", "menu"};
 static char image_name[64];
 static uint8_t image_chunks;
 
-static void __not_in_flash_func(bus_core)(void) {
-    save_and_disable_interrupts();
-    // RAM policy can enable the upload window after the client handshake.
-    uint32_t reads = 0, writes = 0;
-    for (;;) {
-        uint32_t g = sio_hw->gpio_in;
-        if (!(g & (M_ROSCS | M_MREQ | M_RD))) {                       // dock read
-            uint32_t a = g & 0xffff;
-            sio_hw->gpio_clr = M_MD;
-            sio_hw->gpio_set = (uint32_t)((volatile uint8_t *)image)[a] << PIN_MD0;
-            sio_hw->gpio_oe_set = M_MD;
-            while (!(sio_hw->gpio_in & (M_RD | M_ROSCS))) { }
-            sio_hw->gpio_oe_clr = M_MD;
-            n_reads = ++reads; last_addr = a;
-        } else if (!(g & (M_ROSCS | M_MREQ | M_WR))) {                // dock write
-            uint32_t a = g & 0xffff;
-            for (volatile int i = 0; i < 4; i++) { }                // let the buffer settle
-            uint8_t d = (sio_hw->gpio_in >> PIN_MD0) & 0xff;
-            if (ram_chunks & (1u << (a >> 13))) ((volatile uint8_t *)image)[a] = d;
-            if (a == MAILBOX) mailbox = 0x100u | d;
-            while (!(sio_hw->gpio_in & (M_WR | M_ROSCS))) { }
-            n_writes = ++writes; last_addr = a;
-        }
-    }
+#ifdef CP_VIDEO_STREAM
+static critical_section_t video_bus_lock;
+static bool video_bus_allowed,video_bus_parked;
+static void __not_in_flash_func(video_bus_enable)(bool enabled){
+ critical_section_enter_blocking(&video_bus_lock);
+ video_bus_allowed=enabled;
+ gpio_put(PIN_BUS_OFF,!enabled||video_bus_parked);
+ critical_section_exit(&video_bus_lock);
 }
+static void __not_in_flash_func(video_bus_marker)(unsigned value){
+ if(value!=0xa5&&value!=0)return;
+ critical_section_enter_blocking(&video_bus_lock);
+ video_bus_parked=value==0xa5;
+ gpio_put(PIN_BUS_OFF,!video_bus_allowed||video_bus_parked);
+ critical_section_exit(&video_bus_lock);
+}
+#else
+#define video_bus_enable(enabled) gpio_put(PIN_BUS_OFF,!(enabled))
+#endif
+
+// PICOCART_BUS_PROFILES_BEGIN
+#include "picocart_bus_stock.inc"
+#if defined(PICOCART_OVERCLOCK_KHZ) && PICOCART_OVERCLOCK_KHZ > 150000
+#include "picocart_bus_strobed.inc"
+#endif
+static void __not_in_flash_func(bus_core)(void) {
+#if defined(PICOCART_OVERCLOCK_KHZ) && PICOCART_OVERCLOCK_KHZ > 150000
+    if(picocart_overclock_running)bus_core_clocked();
+#endif
+    bus_core_150();
+}
+// PICOCART_BUS_PROFILES_END
 
 // Only while BUS_OFF is high: stop core 1, swap the image, start it again.
 static void install(const cart_image_t *img, enum serving what) {
@@ -117,6 +135,9 @@ static void install(const cart_image_t *img, enum serving what) {
         multicore_reset_core1();
         sio_hw->gpio_oe_clr = M_MD;
     }
+    #ifdef CP_VIDEO_STREAM
+    video_bus_parked=false;
+#endif
     memcpy(image, img->data, sizeof image);
     image_chunks = img->chunks;
     ram_chunks = img->ram;
@@ -178,7 +199,7 @@ static void power_up(void) {
 // in about a second, so swap the image now.
 static void menu_choice(uint8_t entry) {
     if (entry == 0) {
-        gpio_put(PIN_BUS_OFF, 1);
+        video_bus_enable(false);
         serving = SERVE_NONE;                        // off the bus until the next power-up
         printf("menu: no cartridge\n");
         return;
@@ -190,13 +211,16 @@ static void menu_choice(uint8_t entry) {
     }
     memcpy(&cart, &staged, sizeof cart);
     staged_pending = false;                           // the menu choice wins over a USB copy
-    gpio_put(PIN_BUS_OFF, 1);
+    video_bus_enable(false);
     install(&cart, SERVE_CART);
 }
 
 int main(void) {
+#ifdef CP_VIDEO_STREAM
+    critical_section_init(&video_bus_lock);
+#endif
     gpio_init(PIN_BUS_OFF);
-    gpio_put(PIN_BUS_OFF, 1);                         // bus buffer off until dock power is proven
+    video_bus_enable(false);                         // bus buffer off until dock power is proven
     gpio_set_dir(PIN_BUS_OFF, GPIO_OUT);
     for (int p = 0; p <= 31; p++) {
         gpio_init(p);
@@ -205,6 +229,9 @@ int main(void) {
         if (p >= PIN_MD0 && p < PIN_MD0 + 8) gpio_set_slew_rate(p, GPIO_SLEW_RATE_FAST);
     }
     gpio_init(PIN_MENU); gpio_set_dir(PIN_MENU, GPIO_IN); gpio_pull_up(PIN_MENU);
+#ifdef PICOCART_OVERCLOCK_KHZ
+    picocart_clock_startup();
+#endif
     gpio_init(PIN_LED); gpio_set_dir(PIN_LED, GPIO_OUT);
     gpio_set_function(PIN_LED2, GPIO_FUNC_PWM);
     uint led2_slice = pwm_gpio_to_slice_num(PIN_LED2);
@@ -254,7 +281,7 @@ int main(void) {
         }
         bool want_bus = powered && serving != SERVE_NONE;
         if (want_bus != bus_on) {
-            gpio_put(PIN_BUS_OFF, !want_bus);
+            video_bus_enable(want_bus);
             bus_on = want_bus;
         }
 
@@ -298,6 +325,9 @@ int main(void) {
 
         if ((int32_t)(t - next_print) >= 0) {
             next_print = t + 1000;
+#ifdef PICOCART_OVERCLOCK_KHZ
+            picocart_clock_report();
+#endif
             printf("romemu " PICOCART_VERSION " %s [%s] chunks %02x RAM %02x  DOCK %.2f V VBUS %.2f V  bus %s  reads %lu (+%lu) "
                    "writes %lu  last %04lx  boot %lu us\n",
                    SERVING_NAME[serving], image_name, image_chunks, ram_chunks, dock, sense_volts(1),
@@ -307,7 +337,7 @@ int main(void) {
         }
         pc_poll();
         if(pc_started())ram_chunks|=0x30;
-        if(pc_take_detach()){gpio_put(PIN_BUS_OFF,1);serving=SERVE_NONE;bus_on=false;}
+        if(pc_take_detach()){video_bus_enable(false);serving=SERVE_NONE;bus_on=false;}
         tick++;
     }
 }

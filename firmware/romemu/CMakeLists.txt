@@ -53,7 +53,11 @@ add_custom_target(icon_files DEPENDS ${ICON_HEADERS})
 # FatFs (read side of the cart drive) as bundled with TinyUSB
 set(FATFS_DIR ${PICO_SDK_PATH}/lib/tinyusb/lib/fatfs/source)
 
+option(EXPERIMENTAL_VIDEO_STREAM "Bulk H264 video input; legacy API unchanged" OFF)
 add_executable(romemu ../coprocessor.c coprocessor_cart.c algorithm_store.c filesystem.c main.c config.c flashdisk.c icon.c loader.c usb_descriptors.c ${FATFS_DIR}/ff.c ${FATFS_DIR}/ffunicode.c)
+if(EXPERIMENTAL_VIDEO_STREAM)
+ target_compile_definitions(romemu PRIVATE CP_VIDEO_STREAM=1 CP_SHARED_UPLOAD=1 PICO_STACK_SIZE=0x1000)
+endif()
 option(EXPERIMENTAL_68008_BUS "68008 bus timing and QL RAM contention" OFF)
 if(EXPERIMENTAL_68008_BUS)
  target_compile_definitions(romemu PRIVATE QL_68008_BUS=1)
@@ -94,7 +98,7 @@ target_compile_definitions(romemu PRIVATE
     PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=1
     LED2_PERCENT=${LED2_PERCENT}
     PICOCART_VERSION="${PICOCART_VERSION}")
-target_link_libraries(romemu m pico_stdlib pico_multicore pico_unique_id hardware_adc hardware_flash hardware_pwm
+target_link_libraries(romemu m pico_stdlib pico_multicore pico_unique_id hardware_adc hardware_flash hardware_pwm hardware_vreg
     tinyusb_device tinyusb_board)
 pico_enable_stdio_usb(romemu 1)
 pico_enable_stdio_uart(romemu 0)
@@ -102,3 +106,30 @@ pico_set_program_name(romemu "2068 PicoCart")
 pico_set_program_version(romemu "${PICOCART_VERSION}")
 pico_set_program_url(romemu "https://github.com/timex-sinclair-projects/2068PicoCart")
 pico_add_extra_outputs(romemu)
+
+# PICOCART_CLOCK_PROFILES_BEGIN
+foreach(flagvar CMAKE_C_FLAGS CMAKE_C_FLAGS_RELEASE CMAKE_C_FLAGS_DEBUG CMAKE_CXX_FLAGS CMAKE_ASM_FLAGS CMAKE_ASM_FLAGS_RELEASE)
+ if("${${flagvar}}" MATCHES "PICOCART_OVERCLOCK_KHZ|PICO_FLASH_SPI_CLKDIV")
+  message(FATAL_ERROR "Conflicting clock/flash compiler flags: choose PICOCART_CLOCK_MHZ instead")
+ endif()
+endforeach()
+set(PICOCART_CLOCK_MHZ "300" CACHE STRING "Explicit PicoCart clock profile: 150, 200, 252, 300")
+set_property(CACHE PICOCART_CLOCK_MHZ PROPERTY STRINGS 150 200 252 300)
+if(NOT PICOCART_CLOCK_MHZ MATCHES "^(150|200|252|300)$")
+ message(FATAL_ERROR "Unsupported PICOCART_CLOCK_MHZ; choose 150, 200, 252 or 300")
+endif()
+math(EXPR PICOCART_PROFILE_KHZ "${PICOCART_CLOCK_MHZ} * 1000")
+set_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS PICOCART_OVERCLOCK_KHZ=${PICOCART_PROFILE_KHZ})
+if(PICOCART_CLOCK_MHZ STREQUAL "150")
+ set(PICOCART_FLASH_DIV 2)
+elseif(PICOCART_CLOCK_MHZ STREQUAL "300")
+ set(PICOCART_FLASH_DIV 6)
+else()
+ set(PICOCART_FLASH_DIV 4)
+endif()
+if(TARGET bs2_default)
+ target_compile_definitions(bs2_default PRIVATE PICO_FLASH_SPI_CLKDIV=${PICOCART_FLASH_DIV})
+else()
+ message(FATAL_ERROR "Expected RP2350 boot stage target bs2_default")
+endif()
+# PICOCART_CLOCK_PROFILES_END

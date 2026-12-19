@@ -1,3 +1,9 @@
+# Experimental JPEG / H264 media runtime
+
+See [media-acceleration.md](docs/media-acceleration.md) for the shared 300 MHz
+firmware, build/install/recovery instructions and both TS2068 project pages.
+This media branch retains the original project documentation below.
+
 # Experimental PicoCart firmware
 
 This development branch contains experimental firmware, not an official
