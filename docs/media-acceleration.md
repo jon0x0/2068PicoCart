@@ -62,3 +62,12 @@ algorithms are separate GPL loadable modules distributed with their own source.
 
 Startup tests: `python3 tests/test_media_clock_profiles.py` (host GCC required).
 Sanitized clock/ABI evidence is in `docs/evidence/`; no device backups or serial logs are published.
+
+## Current cartridge selection and future integration
+
+JPEG acceleration currently requires selecting the PicoCart JPEG DCK/APC pair.
+H264 requires selecting PicoCart Video Services. The common UF2 supplies the
+runtime; it does not expose these algorithms as always-on standard commands.
+We plan to investigate making these standard PicoCart services callable without
+selecting a dedicated cartridge image. That integration is future work; both
+matching cartridge pairs and the selection step are still required today.
