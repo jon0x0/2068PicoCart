@@ -1,5 +1,24 @@
 # Shared JPEG and H264 accelerator runtime — media v0.3
 
+## Clock choice: 252 or 300 MHz
+
+Start with the **252 MHz UF2**, especially if the 300 MHz build has been
+unstable on your PicoCart. Both contain the same JPEG/H264 services and bus
+fixes. Both are overclock profiles; the lower clock is an alternative rather
+than a guarantee of stability on every board. Keep the 300 MHz build available
+for boards that run it reliably. MENU opens the cartridge menu at the selected
+clock; it does not select a slower speed.
+
+The new 252 MHz shared build passed image-layout/SRAM checks and actual ARM
+firmware tests with JPEG in all three modes and H264 in ECM and Mode 9.
+It has not received new physical hardware qualification. The original 300 MHz
+physical boot/storage checks remain specific to that build. Functional-model
+timings are not hardware frame rates. The 150 MHz recovery download remains
+available through BOOTSEL.
+
+These are regular shared media firmware images, distinct from dedicated DOOM
+firmware, which replaces normal cartridge storage.
+
 This experimental media branch extends the loadable ABI-2 runtime. Both services
 use the SAME firmware: switch the matching DCK/APC cartridge pair to select JPEG
 or H264. There is no per-algorithm UF2. Applications and complete source are at:
@@ -43,6 +62,10 @@ cmake --build build/media-300 -j4
 python3 tools/uf2.py --source build/media-300/romemu.bin \
   --output build/PicoCart-300MHz-default.uf2 --limit 0x80000
 ```
+
+For the matching 252 MHz build, use `-DPICOCART_CLOCK_MHZ=252`,
+`build/media-252` and output `PicoCart-252MHz-default.uf2` in the commands above.
+The flash divider is 4 (63 MHz); the core target remains 1.20 V.
 
 ## Install and revert
 
